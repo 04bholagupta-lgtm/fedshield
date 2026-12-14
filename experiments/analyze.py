@@ -22,16 +22,18 @@ SEQ_BLUE = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 
 FOCUS_AGGS = ["mean", "trimmed_mean", "cclip", "ncf+trimmed_mean", "ncf+cclip"]
-AGG_COLOR = {"mean": SLOTS[0], "trimmed_mean": SLOTS[1], "cclip": SLOTS[2],
+CURVE_AGGS = ["mean", "trimmed_mean", "cclip", "ncf+cclip", "ncf+multikrum"]
+AGG_COLOR = {"mean": SLOTS[0], "trimmed_mean": SLOTS[1], "cclip": SLOTS[2], "ncf+multikrum": SLOTS[3],
              "ncf+trimmed_mean": SLOTS[4], "ncf+cclip": SLOTS[6], "ncf(rig)+cclip": SLOTS[5]}
 AGG_MARKER = {"mean": "o", "trimmed_mean": "s", "cclip": "^", "ncf+trimmed_mean": "D", "ncf+cclip": "P",
-              "ncf(rig)+cclip": "X"}
+              "ncf+multikrum": "v", "ncf(rig)+cclip": "X"}
 
 AGG_LABEL = {
     "mean": "FedAvg (mean)", "median": "Coord. median", "trimmed_mean": "Trimmed mean", "krum": "Krum",
     "multikrum": "Multi-Krum", "bulyan": "Bulyan", "geomed": "Geo. median (RFA)", "cclip": "Centered clip",
     "fltrust": "FLTrust", "bucket2+cclip": "Bucketing + CClip", "ncf+mean": "NCF + mean",
-    "ncf+median": "NCF + median", "ncf+trimmed_mean": "NCF + trimmed mean", "ncf+cclip": "NCF + CClip", "ncf+multikrum": "NCF + Multi-Krum",
+    "ncf+median": "NCF + median", "ncf+trimmed_mean": "NCF + trimmed mean", "ncf+cclip": "NCF + CClip",
+    "ncf+multikrum": "NCF + Multi-Krum",
     "ncf(rig)+cclip": "NCF-rigorous + CClip",
 }
 ATK_LABEL = {
@@ -100,6 +102,7 @@ def fmt(m: float, s: float) -> str:
 # ------------------------------------------------------------------ tables
 def accuracy_table(rows, aggs, attacks, bold_best=True) -> tuple[str, dict]:
     g = group(rows, "aggregator", "attack")
+    aggs = [a for a in aggs if any((a, t) in g for t in attacks)]  # only rules present in this sweep
     cells = {(a, t): stat(g.get((a, t), [])) for a in aggs for t in attacks}
     best = {t: max((cells[(a, t)][0] for a in aggs if not math.isnan(cells[(a, t)][0])), default=math.nan)
             for t in attacks}
@@ -133,6 +136,27 @@ def detection_table(rows, aggs, attacks) -> str:
             surv = np.mean([r["detection"]["mean_byz_surviving"] for r in res])
             fpr = np.mean([r["detection"]["fpr"] for r in res])
             lines.append(f"| {AGG_LABEL.get(a, a)} | {ATK_LABEL.get(t, t)} | {surv:.2f} | {100 * fpr:.3f}% |")
+    return "\n".join(lines)
+
+
+def headline_table(dp_rows) -> str:
+    """Compact README table: selected rules, key attacks, worst case with and without adaptive attacks."""
+    aggs = ["mean", "trimmed_mean", "cclip", "multikrum", "fltrust", "ncf+cclip", "ncf+multikrum"]
+    cols = ["none", "alie", "ipm", "minmax", "minsum"]
+    g = group(dp_rows, "aggregator", "attack")
+    lines = ["| Aggregator (DP, ε = 2) | " + " | ".join(ATK_LABEL[c] for c in cols)
+             + " | Worst case (7 attacks) | Worst case incl. adaptive† |",
+             "|---|" + "---:|" * (len(cols) + 2)]
+    for a in aggs:
+        if not any((a, t) in g for t in cols):
+            continue
+        cells = [f"{100 * stat(g.get((a, t), []))[0]:.1f}" for t in cols]
+        std_w = min(stat(g.get((a, t), []))[0] for t in STANDARD_ATTACKS)
+        all_w = min(stat(g.get((a, t), []))[0] for t in STANDARD_ATTACKS + ADAPTIVE_ATTACKS)
+        name = AGG_LABEL.get(a, a)
+        if a.startswith("ncf"):
+            name = f"**{name}** (ours)"
+        lines.append(f"| {name} | " + " | ".join(cells) + f" | {100 * std_w:.1f} | {100 * all_w:.1f} |")
     return "\n".join(lines)
 
 
@@ -193,8 +217,9 @@ def fig_tension(worst_nodp, worst_dp, clean_nodp, clean_dp, path):
     ax.set_xlabel("worst-case test accuracy over 7 attacks (%)")
     ax.set_xlim(0, 90)
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="lower right", fontsize=9)
-    ax.set_title("Privacy–robustness tension: every robust rule loses worst-case accuracy under DP", loc="left")
+    ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=2, fontsize=9)
+    ax.set_title("Privacy–robustness tension: every robust rule loses worst-case accuracy under DP",
+                 loc="left", pad=28)
     fig.savefig(path)
     plt.close(fig)
 
@@ -226,6 +251,8 @@ def fig_epsilon(eps_rows, dp_rows, path):
         series = {}
         for a in FOCUS_AGGS:
             st = [stat(g.get((a, t, e), [])) for e in eps]
+            if sum(s[2] > 0 for s in st) < 2:  # not part of the epsilon sweep
+                continue
             series[a] = ([s[0] for s in st], [s[1] for s in st])
         _line_panel(ax, eps, series, "privacy budget ε (log scale)", ATK_LABEL[t], logx=True)
     axes[0].set_ylabel("test accuracy (%)")
@@ -243,7 +270,7 @@ def fig_curves(dp_rows, path):
     attacks = ["alie", "minmax", "alie+mimic"]
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.6), sharey=True)
     for ax, t in zip(axes, attacks):
-        for a in FOCUS_AGGS:
+        for a in CURVE_AGGS:
             res = g.get((a, t), [])
             if not res:
                 continue
@@ -262,7 +289,8 @@ def fig_curves(dp_rows, path):
         ax.set_title(f"{ATK_LABEL[t]} under DP (ε = 2)" + (" — adaptive attacker" if "mimic" in t else ""),
                      loc="left")
     axes[0].set_ylabel("test accuracy (%)")
-    axes[0].legend(loc="lower right", fontsize=8.5)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=len(labels), fontsize=9, bbox_to_anchor=(0.5, 1.07))
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -278,12 +306,12 @@ def fig_sweep(rows, key, xlabel, title, path, attacks=("alie", "minmax"), logx=F
         series = {}
         for a in FOCUS_AGGS:
             st = [stat(g.get((a, t, x), [])) for x in xs]
-            if all(s[2] == 0 for s in st):
+            if sum(s[2] > 0 for s in st) < 2:
                 continue
             series[a] = ([s[0] for s in st], [s[1] for s in st])
         _line_panel(ax, xs, series, xlabel, ATK_LABEL[t], logx=logx)
     axes[0].set_ylabel("test accuracy (%)")
-    axes[0].legend(loc="lower left", fontsize=8.5)
+    axes[-1].legend(loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=8.5)
     fig.suptitle(title, x=0.01, ha="left", fontweight="bold")
     fig.tight_layout()
     fig.savefig(path)
@@ -298,14 +326,14 @@ def fig_fpr(fpr_rows, path) -> list[dict]:
         c = r["config"]
         kw = c["aggregator_kwargs"]
         pts.append({"alpha": kw["ncf_alpha"], "mode": kw["ncf_lower_test"], "eps": c["target_epsilon"],
-                    "nominal": kw["ncf_alpha"] / c["num_clients"], "fpr": r["detection"]["fpr"],
+                    "nominal": 3 * kw["ncf_alpha"] / c["num_clients"], "fpr": r["detection"]["fpr"],
                     "tests": c["rounds"] * c["num_clients"]})
     if not pts:
         return []
     fig, ax = plt.subplots(figsize=(5.4, 4.0))
-    lo, hi = 1e-5, 3e-2
+    lo, hi = 1e-4, 1e-1
     ax.plot([lo, hi], [lo, hi], color=TEXT2, lw=1, ls="--")
-    ax.text(hi * 0.6, hi * 0.33, "nominal bound", color=TEXT2, fontsize=8, ha="right", rotation=36)
+    ax.text(hi * 0.6, hi * 0.33, "theoretical bound", color=TEXT2, fontsize=8, ha="right", rotation=36)
     floor = 1.0 / (pts[0]["tests"] * 2)   # half of the resolution of one run pair, for plotting zeros
     for (mode, marker, color) in (("heuristic", "o", SLOTS[0]), ("rigorous", "s", SLOTS[1])):
         sel = [p for p in pts if p["mode"] == mode]
@@ -319,45 +347,37 @@ def fig_fpr(fpr_rows, path) -> list[dict]:
     ax.set_yscale("log")
     ax.set_xlim(lo, hi)
     ax.set_ylim(floor / 2, hi)
-    ax.set_xlabel("nominal per-client false-rejection bound (α / n)")
+    ax.set_xlabel("per-client false-rejection bound 3α/n  (energy α/n + pairs 2α/n)")
     ax.set_ylabel("empirical false-rejection rate")
     ax.legend(loc="upper left", fontsize=8.5)
-    ax.set_title("NCF never exceeds its nominal false-rejection rate", loc="left")
+    ax.set_title("Honest false rejections stay within the theoretical bound", loc="left")
     fig.savefig(path)
     plt.close(fig)
     return pts
 
 
-def fig_detection(eps_rows, rig_rows, dp_rows, path):
-    plt = _plt()
+def detection_eps_table(eps_rows, rig_rows, dp_rows) -> str:
+    """Byzantine votes surviving NCF and honest false rejections, per privacy level and lower-test mode."""
     rows = ([r for r in eps_rows + dp_rows if r["config"]["aggregator"] == "ncf+cclip"
-             and r["config"]["attack"] in ("alie", "ipm", "minmax")] + rig_rows)
+             and r["config"]["attack"] in ("none", "alie", "ipm", "minmax")] + rig_rows)
     g = group(rows, "aggregator", "attack", "target_epsilon")
     eps = sorted({r["config"]["target_epsilon"] for r in rows})
-    attacks = ["alie", "ipm", "minmax"]
-    fig, axes = plt.subplots(1, 3, figsize=(12, 3.4), sharey=True)
-    for ax, t in zip(axes, attacks):
-        for a in ("ncf+cclip", "ncf(rig)+cclip"):
-            vals = []
-            for e in eps:
+    lines = ["| Lower test | ε | ALIE: surviving (of 4) | IPM: surviving | Min-Max: surviving |"
+             " Honest false rejections (all runs) |",
+             "|---|---:|---:|---:|---:|---:|"]
+    for a, label in (("ncf+cclip", "heuristic"), ("ncf(rig)+cclip", "rigorous")):
+        for e in eps:
+            cells, fprs = [], []
+            for t in ("alie", "ipm", "minmax"):
                 res = [r for r in g.get((a, t, e), []) if "detection" in r]
-                vals.append(np.mean([r["detection"]["mean_byz_surviving"] for r in res]) if res else np.nan)
-            ax.plot(eps, vals, color=AGG_COLOR[a], marker=AGG_MARKER[a], markeredgecolor="white",
-                    markeredgewidth=1.5, markersize=7,
-                    label="heuristic lower test" if a == "ncf+cclip" else "rigorous lower test")
-        ax.set_xscale("log")
-        ax.set_xticks(eps, [f"{e:g}" for e in eps])
-        ax.minorticks_off()
-        ax.set_ylim(-0.2, 4.4)
-        ax.set_xlabel("privacy budget ε (log scale)")
-        ax.set_title(ATK_LABEL[t], loc="left")
-    axes[0].set_ylabel("Byzantine votes surviving / round")
-    axes[0].legend(loc="upper left", fontsize=8.5)
-    fig.suptitle("NCF detection power: more DP noise ⇒ stronger fingerprint (4 colluding attackers)",
-                 x=0.01, ha="left", fontweight="bold")
-    fig.tight_layout()
-    fig.savefig(path)
-    plt.close(fig)
+                cells.append(f"{np.mean([r['detection']['mean_byz_surviving'] for r in res]):.2f}" if res else "–")
+            for t in ("none", "alie", "ipm", "minmax"):
+                fprs += [r["detection"]["fpr"] for r in g.get((a, t, e), []) if "detection" in r]
+            if all(c == "–" for c in cells):
+                continue
+            fpr_txt = f"{100 * np.mean(fprs):.3f}%" if fprs else "–"
+            lines.append(f"| {label} | {e:g} | " + " | ".join(cells) + f" | {fpr_txt} |")
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------ main
@@ -395,6 +415,7 @@ def main() -> None:
                     "Test accuracy (%) under client-side DP-SGD (ε = 2, δ = 1e-5);  † = adaptive noise-mimicry",
                     out / "figures" / "heatmap_dp.png")
         fig_curves(dp, out / "figures" / "curves_dp.png")
+        (out / "tables" / "headline.md").write_text(headline_table(dp) + "\n", encoding="utf-8")
         summary["worst_dp"] = worst_dp
         summary["worst_dp_adaptive"] = worst_ad
         summary["clean_dp_mean"] = stat(group(dp, "aggregator", "attack")[("mean", "none")])[0]
@@ -411,9 +432,13 @@ def main() -> None:
                                 ["none", "alie", "ipm", "minmax"])
         (out / "tables" / "eps8.md").write_text(tbl + "\n", encoding="utf-8")
     if eps_rows or rig_rows:
-        fig_detection(eps_rows, rig_rows, dp, out / "figures" / "detection.png")
+        (out / "tables" / "detection_eps.md").write_text(detection_eps_table(eps_rows, rig_rows, dp) + "\n",
+                                                          encoding="utf-8")
+        (out / "figures" / "detection.png").unlink(missing_ok=True)
     if het_rows:
-        fig_sweep(het_rows, "dirichlet_alpha", "Dirichlet α (log scale; small = more non-IID)",
+        rows = het_rows + [r for r in dp if agg_name(r["config"]) in FOCUS_AGGS
+                           and r["config"]["attack"] in ("alie", "minmax")]
+        fig_sweep(rows, "dirichlet_alpha", "Dirichlet α (log scale; small = more non-IID)",
                   "Effect of data heterogeneity under DP (ε = 2)", out / "figures" / "heterogeneity.png", logx=True)
     if byz_rows:
         rows = byz_rows + [r for r in dp if agg_name(r["config"]) in FOCUS_AGGS
