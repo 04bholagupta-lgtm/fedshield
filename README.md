@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ FedShield
+# FedShield
 
 **Byzantine-robust, differentially private federated learning with a defense that treats DP noise as a fingerprint**
 
