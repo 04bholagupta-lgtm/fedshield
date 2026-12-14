@@ -1,0 +1,23 @@
+# environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# tooling
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# datasets are downloaded on demand (MD5-verified) — never committed
+data_cache/
+*.npz
+*.gz
+
+# logs
+results/sweep.log
+*.log

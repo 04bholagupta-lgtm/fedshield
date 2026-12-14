@@ -1,0 +1,9 @@
+{
+  "description": "RQ1 baseline: robust aggregation without DP (Fashion-MNIST, 20 silos, 20% Byzantine, Dir(0.5))",
+  "base": { "dataset": "fashion_mnist", "rounds": 100, "local_steps": 10, "batch_size": 64, "lr": 0.1, "num_clients": 20, "num_byzantine": 4, "partition": "dirichlet", "dirichlet_alpha": 0.5, "hidden": [64], "eval_every": 10, "dp": false },
+  "grid": {
+    "aggregator": ["mean", "median", "trimmed_mean", "krum", "multikrum", "bulyan", "geomed", "cclip", "fltrust", "bucket2+cclip"],
+    "attack": ["none", "signflip", "gaussian", "labelflip", "alie", "ipm", "minmax", "minsum"],
+    "seed": [0, 1, 2]
+  }
+}

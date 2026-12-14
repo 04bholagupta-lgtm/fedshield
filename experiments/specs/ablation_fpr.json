@@ -1,0 +1,10 @@
+{
+  "description": "False-rejection calibration of NCF on honest-only federations (no Byzantine clients)",
+  "base": { "dataset": "fashion_mnist", "rounds": 100, "local_steps": 10, "batch_size": 64, "lr": 0.1, "num_clients": 20, "num_byzantine": 4, "partition": "dirichlet", "dirichlet_alpha": 0.5, "hidden": [64], "eval_every": 10, "dp": true, "delta": 1e-5, "clip_norm": 1.0, "num_byzantine": 0, "attack": "none", "aggregator": "ncf+mean" },
+  "grid": {
+    "target_epsilon": [1.0, 2.0, 8.0],
+    "aggregator_kwargs": [{"ncf_alpha": 0.2, "ncf_lower_test": "heuristic"}, {"ncf_alpha": 0.02, "ncf_lower_test": "heuristic"},
+                          {"ncf_alpha": 0.002, "ncf_lower_test": "heuristic"}, {"ncf_alpha": 0.2, "ncf_lower_test": "rigorous"}],
+    "seed": [0, 1]
+  }
+}

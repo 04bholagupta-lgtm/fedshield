@@ -1,0 +1,10 @@
+{
+  "description": "Privacy level sweep: how DP noise changes attack power and NCF detection (heuristic vs rigorous lower test)",
+  "base": { "dataset": "fashion_mnist", "rounds": 100, "local_steps": 10, "batch_size": 64, "lr": 0.1, "num_clients": 20, "num_byzantine": 4, "partition": "dirichlet", "dirichlet_alpha": 0.5, "hidden": [64], "eval_every": 10, "dp": true, "delta": 1e-5, "clip_norm": 1.0 },
+  "grid": {
+    "target_epsilon": [1.0, 4.0, 8.0, 16.0],
+    "aggregator": ["mean", "trimmed_mean", "cclip", "ncf+cclip"],
+    "attack": ["none", "alie", "ipm", "minmax"],
+    "seed": [0, 1]
+  }
+}
