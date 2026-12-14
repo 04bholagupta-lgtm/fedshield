@@ -211,14 +211,28 @@ def test_collusion_step_removes_at_most_one_honest_per_byzantine(seed):
     assert not {i for i in c.info["ncf_rejected_energy"] if i < 14}
 
 
-def test_random_maximal_matching_is_a_maximal_matching():
-    from fedshield.aggregators import random_maximal_matching
+def test_closest_first_matching_is_maximal_and_pairs_twins_first():
+    from fedshield.aggregators import closest_first_maximal_matching
     rng = np.random.default_rng(0)
     edges = [(i, j) for i in range(8) for j in range(i + 1, 8) if rng.random() < 0.4]
-    m = random_maximal_matching(edges, rng)
+    m = closest_first_maximal_matching(edges, rng.random(len(edges)), rng)
     used = [v for e in m for v in e]
     assert len(used) == len(set(used))                      # a matching
     assert all(i in used or j in used for i, j in edges)    # maximal
+    # star around honest 0 plus an identical twin pair (1, 2) at distance 0: the twins are matched together
+    edges = [(0, 1), (0, 2), (1, 2)]
+    assert closest_first_maximal_matching(edges, np.array([1.0, 1.0, 0.0]), rng) == [(1, 2)]
+
+
+def test_identical_colluders_near_honest_updates_cost_no_honest_vote():
+    """Min-Sum-like colluders (identical, close to many honest updates) are removed among themselves."""
+    rng = np.random.default_rng(9)
+    honest = dp_updates(rng, 16)
+    mal = honest.mean(0) + rng.normal(0.0, S * np.sqrt(0.92), size=D)   # close to most honest updates
+    X = np.vstack([honest, np.tile(mal, (4, 1))])
+    c = ncf_ctx()
+    NoiseConsistencyFilter(Mean())(X, c)
+    assert sorted(c.info["ncf_rejected_duplicate"]) == [16, 17, 18, 19]
 
 
 def test_noise_mimicry_evades_the_filter_documented_limitation():

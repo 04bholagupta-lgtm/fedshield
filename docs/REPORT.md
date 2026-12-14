@@ -123,7 +123,7 @@ pairwise test.
    - `κ = 1` is the *rigorous* variant.
    - `κ = 0` is the *heuristic* variant.
 3. **Collusion test.** Build the graph `G` of surviving pairs with
-   `||Δ_i − Δ_j|| < √2 s χ_lo(a') − 2κR`. Compute a **uniformly random maximal
+   `||Δ_i − Δ_j|| < √2 s χ_lo(a') − 2κR`. Compute a **maximal
    matching** `M` of `G`, and remove both endpoints of every matched edge.
 4. **Apply the inner rule** to the survivors with a reduced Byzantine budget
    `f' = max(0, f − #energy-rejected − |M|)`.

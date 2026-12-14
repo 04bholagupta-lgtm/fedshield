@@ -289,11 +289,18 @@ class Bucketing(Aggregator):
 
 
 # ------------------------------------------------------------- proposed rule
-def random_maximal_matching(edges: list[tuple[int, int]], rng: np.random.Generator) -> list[tuple[int, int]]:
-    """Greedy maximal matching over the edges taken in uniformly random order."""
+def closest_first_maximal_matching(edges: list[tuple[int, int]], lengths: np.ndarray,
+                                   rng: np.random.Generator) -> list[tuple[int, int]]:
+    """Greedy maximal matching that takes edges in order of increasing length (random tie-break).
+
+    Any maximal matching gives NCF's "≤ 1 honest per Byzantine" guarantee; taking the closest
+    pairs first additionally pairs identical colluders (distance 0) with each other before any
+    of them can be paired with an honest update.
+    """
     matched: set[int] = set()
     matching = []
-    for k in rng.permutation(len(edges)):
+    order = np.lexsort((rng.random(len(edges)), np.asarray(lengths, dtype=float)))
+    for k in order:
         i, j = edges[k]
         if i not in matched and j not in matched:
             matched.update((i, j))
@@ -318,7 +325,7 @@ class NoiseConsistencyFilter(Aggregator):
     3. **Collusion test** — honest pairs satisfy
        ``||Δ_i − Δ_j|| ≥ √2·s·χ_lo' − 2R`` (same rigorous/heuristic split), so
        w.h.p. every edge of the *too-close graph* has at least one Byzantine
-       endpoint.  A random maximal matching of that graph is computed and
+       endpoint.  A maximal matching of that graph (closest pairs first) is computed and
        **both endpoints of every matched edge are removed**.  Each removal
        pair therefore costs the adversary at least one vote for at most one
        honest vote: the Byzantine fraction among survivors can never exceed
@@ -380,7 +387,7 @@ class NoiseConsistencyFilter(Aggregator):
             d2 = pairwise_sq_dists(updates[survivors])
             close_i, close_j = np.nonzero(np.triu(d2 < th["pair"] ** 2, k=1))
             edges = [(int(i), int(j)) for i, j in zip(close_i, close_j)]
-            matching = random_maximal_matching(edges, ctx.rng)
+            matching = closest_first_maximal_matching(edges, d2[close_i, close_j], ctx.rng)
             removed = {v for edge in matching for v in edge}
             rejected_dup = sorted(int(survivors[v]) for v in removed)
             survivors = np.array([survivors[v] for v in range(len(survivors)) if v not in removed], dtype=int)

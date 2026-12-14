@@ -3,7 +3,7 @@
   "base": { "dataset": "fashion_mnist", "rounds": 100, "local_steps": 10, "batch_size": 64, "lr": 0.1, "num_clients": 20, "num_byzantine": 4, "partition": "dirichlet", "dirichlet_alpha": 0.5, "hidden": [64], "eval_every": 10, "dp": true, "target_epsilon": 2.0, "delta": 1e-5, "clip_norm": 1.0 },
   "grid": {
     "aggregator": ["mean", "median", "trimmed_mean", "krum", "multikrum", "bulyan", "geomed", "cclip", "fltrust", "bucket2+cclip",
-                   "ncf+mean", "ncf+median", "ncf+trimmed_mean", "ncf+cclip"],
+                   "ncf+mean", "ncf+median", "ncf+trimmed_mean", "ncf+cclip", "ncf+multikrum"],
     "attack": ["none", "signflip", "gaussian", "labelflip", "alie", "ipm", "minmax", "minsum",
                "alie+mimic", "ipm+mimic", "minmax+mimic", "minsum+mimic"],
     "seed": [0, 1, 2]

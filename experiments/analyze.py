@@ -31,7 +31,7 @@ AGG_LABEL = {
     "mean": "FedAvg (mean)", "median": "Coord. median", "trimmed_mean": "Trimmed mean", "krum": "Krum",
     "multikrum": "Multi-Krum", "bulyan": "Bulyan", "geomed": "Geo. median (RFA)", "cclip": "Centered clip",
     "fltrust": "FLTrust", "bucket2+cclip": "Bucketing + CClip", "ncf+mean": "NCF + mean",
-    "ncf+median": "NCF + median", "ncf+trimmed_mean": "NCF + trimmed mean", "ncf+cclip": "NCF + CClip",
+    "ncf+median": "NCF + median", "ncf+trimmed_mean": "NCF + trimmed mean", "ncf+cclip": "NCF + CClip", "ncf+multikrum": "NCF + Multi-Krum",
     "ncf(rig)+cclip": "NCF-rigorous + CClip",
 }
 ATK_LABEL = {
@@ -43,7 +43,7 @@ STANDARD_ATTACKS = ["signflip", "gaussian", "labelflip", "alie", "ipm", "minmax"
 ADAPTIVE_ATTACKS = ["alie+mimic", "ipm+mimic", "minmax+mimic", "minsum+mimic"]
 BASELINES = ["mean", "median", "trimmed_mean", "krum", "multikrum", "bulyan", "geomed", "cclip", "fltrust",
              "bucket2+cclip"]
-NCF_AGGS = ["ncf+mean", "ncf+median", "ncf+trimmed_mean", "ncf+cclip"]
+NCF_AGGS = ["ncf+mean", "ncf+median", "ncf+trimmed_mean", "ncf+cclip", "ncf+multikrum"]
 
 
 def _plt():
