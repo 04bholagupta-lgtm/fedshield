@@ -41,20 +41,80 @@ FedShield is a research testbed for measuring this conflict, and it contributes 
    * an exact **Rényi-DP accountant** for the sampled Gaussian mechanism;
    * **10 aggregation rules** and **8 attacks, plus adaptive variants**;
    * Dirichlet non-IID partitioning and a resumable parallel sweep engine.
-2. **An empirical study of the privacy-robustness tension.** 1,100+ federated training runs on Fashion-MNIST, plus
-   ablations over ε, data heterogeneity, Byzantine fraction and test calibration.
+2. **An empirical study of the privacy-robustness tension.** 896 federated training runs on Fashion-MNIST,
+   including ablations over ε, data heterogeneity, Byzantine fraction and test calibration.
 3. **The Noise-Consistency Filter (NCF).** A drop-in wrapper for any aggregation rule (`ncf+<rule>`):
    * **energy tests** that check whether ‖Δ‖ is consistent with the public DP noise scale. They are rigorous, or
      follow from Anderson's inequality, and they are *framing-proof* because each one looks only at the client's own
      update;
    * a **matching-based collusion test** with a provable guarantee: it removes at most one honest update per
      Byzantine update removed, so it can never shift the balance toward the attackers.
-4. **An honest adaptive evaluation.** An attacker who knows the defense and mimics the noise (`+mimic`) evades NCF,
-   and NCF then degrades exactly to the underlying rule. We also red-teamed an earlier NCF design: a single "bridge"
+4. **An honest adaptive evaluation.** An attacker who knows the defense and mimics the noise (`+mimic`) can evade
+   NCF, and NCF then degrades exactly to the underlying rule. We also red-teamed an earlier NCF design: a single "bridge"
    vector could collapse the whole federation into one vote. The fix is documented in the
    [technical report](docs/REPORT.md).
 
-<!-- RESULTS -->
+## Results
+
+All numbers come from **896 federated training runs**: Fashion-MNIST, 20 silos, 4 of them Byzantine, `Dir(0.5)` label
+skew, 100 rounds, an MLP with 50,890 parameters. Every table and figure is regenerated from the raw logs by
+[`experiments/analyze.py`](experiments/analyze.py).
+
+**Client-side DP-SGD at ε = 2 (δ = 1e-5).** Final test accuracy (%), mean over 3 seeds. † marks an adaptive attacker
+that adds a fresh DP-scale noise draw to its crafted update.
+
+| Aggregator (DP, ε = 2) | No attack | ALIE | IPM | Min-Max | Min-Sum | Worst case (7 attacks) | Worst case incl. adaptive† |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FedAvg (mean) | 77.0 | 53.8 | 76.1 | 35.8 | 36.7 | 35.8 | 35.8 |
+| Trimmed mean | 76.8 | 42.3 | 75.5 | 29.0 | 29.8 | 29.0 | 29.0 |
+| Centered clip | 77.0 | 53.8 | 76.1 | 36.0 | 36.5 | 36.0 | 36.0 |
+| Multi-Krum | 76.7 | 47.6 | 75.4 | 30.7 | 31.2 | 30.7 | 30.7 |
+| FLTrust | 70.6 | 69.7 | 70.0 | 69.4 | 69.6 | 69.4 | 69.4 |
+| **NCF + CClip** (ours) | 77.0 | 76.5 | 76.5 | 76.5 | 76.5 | 72.7 | 55.1 |
+| **NCF + Multi-Krum** (ours) | 76.7 | 76.5 | 76.5 | 76.2 | 76.2 | 72.2 | 72.2 |
+
+Clean FedAvg reaches 77.0 % under DP and 85.1 % without it. FLTrust is the only baseline that holds up, but it needs
+a trusted, labelled dataset on the server; NCF does not.
+
+![Privacy-robustness tension](results/figures/tension.png)
+
+**What the numbers show**
+
+* **DP breaks robust aggregation.** Without DP, every robust rule except Krum and Bulyan keeps 80–83 % worst-case
+  accuracy. At ε = 2 the same rules fall to 5–36 %. ALIE costs FedAvg 0.3 points without DP and 23 points with it:
+  the attacker's allowed deviation grows with the privacy noise.
+* **NCF removes every non-adaptive stealth attacker.** Under ALIE, IPM, Min-Max and Min-Sum at ε = 2, on average
+  0.00 of the 4 Byzantine updates survive the filter per round, with no honest update rejected. ALIE, IPM and
+  Min-Max give the same result at ε = 1 and 8 (honest false rejections: 0.06 % at ε = 1, 0 at ε = 8). Accuracy under these attacks is 76.2–76.5 %, against 77.0 % with no attack.
+* **NCF's worst case is sign flip (72.2–72.7 %).** A sign-flipped update carries genuine DP noise, so it passes the
+  energy test by design. It is a weak attack: it costs plain FedAvg the same 4 points.
+* **Noise mimicry lets ALIE and IPM through, as expected.** (Min-Max† and Min-Sum† overshoot the upper energy bound
+  and are still removed.) ALIE† takes NCF + CClip to 55.1 %, exactly what it costs plain CClip.
+  But a mimicking update sits *farther* from the honest updates than they sit from each other, and Multi-Krum catches
+  it. **NCF + Multi-Krum keeps at least 75.6 % under every adaptive attack and 72.2 % in the worst case overall.**
+* **The effect holds across settings.** At ε = 1, NCF + CClip keeps 72.6 % under ALIE, IPM and Min-Max (clean:
+  74.2 %), while CClip drops to 38 % and 27 % under ALIE and Min-Max. With 8 of 20 clients Byzantine, NCF + CClip
+  keeps 74.1 % and the baselines fall to 11–22 %.
+
+![Accuracy heatmap under DP](results/figures/heatmap_dp.png)
+
+![Learning curves under DP](results/figures/curves_dp.png)
+
+<details>
+<summary><b>Ablations: privacy level, heterogeneity, Byzantine fraction, test calibration</b></summary>
+
+![Accuracy vs. privacy budget](results/figures/epsilon.png)
+
+![Effect of data heterogeneity](results/figures/heterogeneity.png)
+
+![Effect of the Byzantine fraction](results/figures/byzfrac.png)
+
+![False-rejection calibration](results/figures/fpr.png)
+
+</details>
+
+Full tables, including the non-DP grid and per-attack detection rates, are in [`results/tables/`](results/tables)
+and discussed in the [technical report](docs/REPORT.md).
 
 ## How it works
 
@@ -71,7 +131,7 @@ NCF applies three tests and then passes the survivors to the inner rule:
 |---|---|---|
 | Upper energy | `‖Δᵢ‖ > s·χ_hi + R` | rigorous (triangle inequality) |
 | Lower energy | `‖Δᵢ‖ < s·χ_lo − κR` | rigorous (`κ=1`) or Anderson's inequality (`κ=0`) |
-| Collusion | random maximal matching on pairs closer than `√2·s·χ_lo' − 2κR` | removes ≤ 1 honest per Byzantine |
+| Collusion | closest-pair-first maximal matching on pairs closer than `√2·s·χ_lo' − 2κR` | removes ≤ 1 honest per Byzantine |
 
 Bonferroni thresholds bound the false-rejection probability by `2α` per round. Proofs and the full design
 discussion are in [`docs/REPORT.md`](docs/REPORT.md).
@@ -83,6 +143,7 @@ git clone https://github.com/04bholagupta-lgtm/fedshield && cd fedshield
 python -m pip install -e ".[dev]"        # numpy + scipy (+ pytest, matplotlib, ruff for dev)
 pytest -q                                 # ~90 tests, < 15 s, fully offline
 python examples/quickstart.py             # 1-minute tour on an offline synthetic task
+python examples/live_demo.py --rounds 40  # 6 federations side by side on Fashion-MNIST, live
 ```
 
 **Run a single experiment.** Fashion-MNIST is downloaded once and MD5-verified:
@@ -117,7 +178,7 @@ print(res["final_acc"], res["epsilon"], res["detection"])
 ## Reproducing every number
 
 ```bash
-bash experiments/run_all.sh 16     # 7 resumable sweeps → results/raw/*.jsonl (a few CPU-hours)
+bash experiments/run_all.sh 8      # 7 resumable sweeps → results/raw/*.jsonl (≈ 34 CPU-hours)
 python experiments/analyze.py      # → results/tables/*.md, results/figures/*.png, results/summary.json
 ```
 
@@ -160,7 +221,7 @@ tests/            ~90 tests
 
 ## Limitations (read before citing)
 
-* **Adaptive noise mimicry evades NCF.** NCF then falls back to the inner rule. It raises the bar but does not
+* **Adaptive noise mimicry (ALIE†, IPM†) evades NCF.** NCF then falls back to the inner rule. It raises the bar but does not
   close the problem.
 * **The energy budget `≈ d·s²` can carry a deterministic offset.** A single surviving Min-Max-style vector is
   indistinguishable from one noise draw by any rotation-invariant test. Temporal tests (persistent bias across

@@ -204,3 +204,258 @@ fingerprint, and NCF falls back to the inner rule. A second gap is that the
 energy budget `≈ d s²` can be spent on a deterministic offset in a chosen
 direction. A single such vector is indistinguishable from one noise draw by
 any rotation-invariant test. We return to both points in Section 6.
+
+---
+
+## 4  Experimental setup
+
+| | |
+|---|---|
+| Data | Fashion-MNIST (60k train / 10k test), standardised |
+| Federation | 20 silos, full participation, Dirichlet label skew `Dir(0.5)` |
+| Model | MLP 784–64–10 (d = 50 890 parameters), ReLU |
+| Local training | K = 10 SGD steps per round, η = 0.1, expected batch B = 64, 100 rounds |
+| Privacy | client-side DP-SGD, C = 1, σ calibrated per run for the worst-case client: ε = 2 at δ = 1e-5 (σ ≈ 3.6–6.7, depending on the seed's partition) |
+| Byzantine | f = 4 of 20 (20 %), omniscient and colluding |
+| NCF | α = 1e-3, heuristic lower test unless stated |
+| Seeds | 3 per configuration in the main grids, 1–2 in the ablations |
+
+Accuracies are final test accuracies after 100 rounds, reported as mean ± std
+over seeds. "Worst case" is the minimum over attacks. † marks an adaptive
+(noise-mimicking) attack. All 896 runs were executed on a single laptop CPU, four at a time
+(median ≈ 107 s per run, ≈ 34 CPU-hours in total).
+
+## 5  Results
+
+### 5.1  RQ1: the privacy–robustness tension is severe
+
+**Without DP, every robust rule handles every attack.** Worst-case accuracy is
+80–83 % for all rules except Krum and Bulyan, and ALIE barely registers
+(84.8 % vs 85.1 % clean). Full table: `results/tables/main_nodp.md`.
+
+**With client-side DP at ε = 2, the same attacks become devastating.**
+Worst-case accuracy of the baselines drops to 5–36 %. FLTrust is the
+exception at 69 %, but it relies on a *trusted root dataset* on the server.
+Three observations:
+
+* **DP turns a "little" attack into a large one.** ALIE moves each coordinate
+  by `z·σ̂`. Under DP, `σ̂` is dominated by the privacy noise, so the attacker's
+  permitted shift grows with it: ALIE goes from −0.3 points without DP to
+  −23 points with DP against FedAvg.
+* **Coordinate-wise robust statistics do worse than plain averaging.**
+  Median and trimmed mean reach 30–42 % under ALIE, versus 54 % for the mean.
+  The attackers' identical values sit exactly where the order statistics are
+  taken.
+* **Selection- and geometry-based rules collapse.** Krum (5 % under IPM) and
+  the geometric median (12 % under IPM) are captured by the tight cluster of
+  colluding vectors. Honest DP updates are spread out by noise, so they never
+  form such a cluster. Krum also forgoes noise averaging, so it is poor even
+  without an attack (62 %).
+
+### 5.2  RQ2: the noise fingerprint neutralises non-adaptive attacks
+
+Final test accuracy (%) under client-side DP at ε = 2, mean ± std over 3 seeds (`results/tables/main_dp.md`):
+
+| Aggregator | No attack | Sign flip | Gaussian | Label flip | ALIE | IPM | Min-Max | Min-Sum | Worst case |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| FedAvg (mean) | **77.0 ± 0.5** | 72.7 ± 0.9 | 60.8 ± 5.0 | 74.6 ± 0.7 | 53.8 ± 7.3 | 76.1 ± 0.4 | 35.8 ± 5.7 | 36.7 ± 6.0 | 35.8 |
+| Coord. median | 76.5 ± 0.6 | 72.2 ± 0.6 | 75.3 ± 0.4 | 73.5 ± 0.9 | 30.5 ± 4.6 | 72.5 ± 0.7 | 28.7 ± 3.8 | 28.6 ± 4.7 | 28.6 |
+| Trimmed mean | 76.8 ± 0.5 | 72.5 ± 1.0 | 75.7 ± 0.6 | 74.4 ± 0.7 | 42.3 ± 7.0 | 75.5 ± 0.3 | 29.0 ± 4.5 | 29.8 ± 4.0 | 29.0 |
+| Krum | 61.8 ± 5.9 | 52.0 ± 4.5 | 60.4 ± 5.3 | 53.2 ± 10.3 | 28.2 ± 4.5 | 5.1 ± 4.1 | 15.8 ± 3.1 | 18.9 ± 8.0 | 5.1 |
+| Multi-Krum | 76.7 ± 0.6 | 72.2 ± 1.0 | 76.5 ± 0.5 | 74.1 ± 1.0 | 47.6 ± 9.7 | 75.4 ± 0.6 | 30.7 ± 4.7 | 31.2 ± 5.1 | 30.7 |
+| Bulyan | 74.4 ± 1.8 | 69.1 ± 2.8 | 74.8 ± 1.0 | 71.0 ± 2.0 | 27.5 ± 5.2 | 33.5 ± 8.8 | 26.8 ± 5.6 | 20.9 ± 0.7 | 20.9 |
+| Geo. median (RFA) | 77.0 ± 0.4 | 72.7 ± 0.9 | 76.1 ± 0.7 | 74.6 ± 0.7 | 33.3 ± 4.4 | 11.9 ± 6.4 | 33.4 ± 4.2 | 33.2 ± 4.6 | 11.9 |
+| Centered clip | **77.0 ± 0.5** | 72.7 ± 0.9 | 76.1 ± 0.8 | 74.6 ± 0.7 | 53.8 ± 7.4 | 76.1 ± 0.4 | 36.0 ± 6.1 | 36.5 ± 5.9 | 36.0 |
+| FLTrust | 70.6 ± 3.0 | 69.9 ± 2.8 | 70.1 ± 3.1 | 70.3 ± 3.0 | 69.7 ± 2.7 | 70.0 ± 2.7 | 69.4 ± 3.1 | 69.6 ± 2.5 | 69.4 |
+| Bucketing + CClip | 77.0 ± 0.4 | **72.7 ± 0.9** | 75.3 ± 1.0 | **74.6 ± 0.7** | 53.8 ± 7.5 | 76.1 ± 0.4 | 36.4 ± 5.3 | 37.3 ± 5.7 | 36.4 |
+| NCF + mean | **77.0 ± 0.5** | 72.7 ± 0.9 | 76.5 ± 0.5 | 74.6 ± 0.7 | 76.5 ± 0.5 | 76.5 ± 0.5 | 76.5 ± 0.5 | 76.5 ± 0.5 | 72.7 |
+| NCF + median | 76.5 ± 0.6 | 72.2 ± 0.6 | 75.9 ± 0.4 | 73.5 ± 0.9 | 75.9 ± 0.4 | 75.9 ± 0.4 | 75.9 ± 0.4 | 75.9 ± 0.4 | 72.2 |
+| NCF + trimmed mean | 76.8 ± 0.5 | 72.5 ± 1.0 | 76.5 ± 0.5 | 74.4 ± 0.7 | 76.5 ± 0.5 | 76.5 ± 0.5 | 76.4 ± 0.3 | 76.4 ± 0.3 | 72.5 |
+| NCF + CClip | **77.0 ± 0.5** | 72.7 ± 0.9 | **76.5 ± 0.5** | 74.6 ± 0.7 | **76.5 ± 0.5** | **76.5 ± 0.5** | **76.5 ± 0.5** | **76.5 ± 0.5** | 72.7 |
+| NCF + Multi-Krum | 76.7 ± 0.6 | 72.2 ± 1.0 | 76.5 ± 0.5 | 74.1 ± 1.0 | 76.5 ± 0.5 | 76.5 ± 0.5 | 76.2 ± 0.4 | 76.2 ± 0.4 | 72.2 |
+
+NCF restores near-clean accuracy against every non-adaptive attack. Sign flip
+and label flip still pass the energy test: they are generated honestly with
+real DP noise, so they carry the fingerprint. They are then handled by the
+inner rule, and they are weak attacks to begin with.
+
+**Detection.** Per-round counts of surviving Byzantine updates and honest
+false rejections, by privacy level and lower-test variant
+(`results/tables/detection_eps.md`):
+
+| Lower test | ε | ALIE: surviving (of 4) | IPM: surviving | Min-Max: surviving | Honest false rejections (all runs) |
+|---|---:|---:|---:|---:|---:|
+| heuristic | 1 | 0.00 | 0.00 | 0.00 | 0.062% |
+| heuristic | 2 | 0.00 | 0.00 | 0.00 | 0.000% |
+| heuristic | 8 | 0.00 | 0.00 | 0.00 | 0.000% |
+| rigorous | 1 | 0.00 | 0.00 | 0.00 | 0.000% |
+| rigorous | 2 | 0.00 | 0.00 | 0.00 | 0.000% |
+| rigorous | 8 | 0.00 | 0.00 | 0.00 | 0.000% |
+
+**Calibration.** On honest-only federations (`ablation_fpr`), the empirical
+false-rejection rate stays within the per-client bound `3α/n` (energy test
+`α/n` plus collusion test `2α/n`). An instrumented run at ε = 2 with α = 0.2
+gives:
+
+- **lower energy test:** 13 rejections out of 2 000 checks, against ≈10
+  expected;
+- **pair test:** 16 honest–honest edges out of 19 000 pairs, against ≈20
+  expected;
+- **standardised energy:** `(‖Δ‖²/s² − d)/√(2d)` has mean 0.01.
+
+The heuristic test is therefore well calibrated in practice: the weak
+dependence between `S` and `N` that Theorem 1 sets aside has no measurable
+effect at this scale.
+
+![FPR calibration](../results/figures/fpr.png)
+
+### 5.3  RQ3: adaptive attackers
+
+The same grid against noise-mimicking (†) attackers, which add a fresh `N(0, s²I)` draw to their crafted vector (`results/tables/adaptive_dp.md`):
+
+| Aggregator | No attack | ALIE† | IPM† | Min-Max† | Min-Sum† | Worst case |
+|---|---:|---:|---:|---:|---:|---:|
+| FedAvg (mean) | **77.0 ± 0.5** | 54.1 ± 7.5 | 75.7 ± 0.6 | 37.0 ± 5.9 | 38.4 ± 5.4 | 37.0 |
+| Coord. median | 76.5 ± 0.6 | 50.9 ± 9.6 | 75.3 ± 0.3 | 31.2 ± 9.9 | 32.0 ± 10.3 | 31.2 |
+| Trimmed mean | 76.8 ± 0.5 | 52.2 ± 8.7 | 75.7 ± 0.5 | 35.0 ± 6.6 | 35.7 ± 6.8 | 35.0 |
+| Krum | 61.8 ± 5.9 | 60.4 ± 5.3 | 60.2 ± 5.6 | 60.4 ± 5.3 | 60.4 ± 5.3 | 60.2 |
+| Multi-Krum | 76.7 ± 0.6 | **76.5 ± 0.5** | 75.6 ± 0.5 | 76.5 ± 0.5 | 76.5 ± 0.5 | 75.6 |
+| Bulyan | 74.4 ± 1.8 | 65.5 ± 5.5 | 73.7 ± 1.3 | 50.2 ± 9.7 | 51.0 ± 8.7 | 50.2 |
+| Geo. median (RFA) | 77.0 ± 0.4 | 55.1 ± 8.2 | **75.8 ± 0.6** | 40.4 ± 5.5 | 40.7 ± 5.8 | 40.4 |
+| Centered clip | **77.0 ± 0.5** | 55.1 ± 8.3 | 75.7 ± 0.6 | 40.4 ± 5.5 | 40.6 ± 5.7 | 40.4 |
+| FLTrust | 70.6 ± 3.0 | 70.0 ± 2.8 | 70.1 ± 3.0 | 69.7 ± 2.6 | 69.7 ± 2.7 | 69.7 |
+| Bucketing + CClip | 77.0 ± 0.4 | 54.9 ± 8.2 | **75.8 ± 0.6** | 38.5 ± 5.4 | 39.3 ± 5.5 | 38.5 |
+| NCF + mean | **77.0 ± 0.5** | 54.1 ± 7.5 | 75.7 ± 0.6 | 76.5 ± 0.5 | 76.5 ± 0.5 | 54.1 |
+| NCF + median | 76.5 ± 0.6 | 50.9 ± 9.6 | 75.3 ± 0.3 | 75.9 ± 0.4 | 75.9 ± 0.4 | 50.9 |
+| NCF + trimmed mean | 76.8 ± 0.5 | 52.2 ± 8.7 | 75.7 ± 0.5 | 76.5 ± 0.5 | 76.5 ± 0.5 | 52.2 |
+| NCF + CClip | **77.0 ± 0.5** | 55.1 ± 8.3 | 75.7 ± 0.6 | **76.5 ± 0.5** | **76.5 ± 0.5** | 55.1 |
+| NCF + Multi-Krum | 76.7 ± 0.6 | **76.5 ± 0.5** | 75.6 ± 0.5 | 76.5 ± 0.5 | 76.5 ± 0.5 | 75.6 |
+
+Noise mimicry restores the fingerprint, but only ALIE† and IPM† get through.
+**Min-Max† and Min-Sum† are still removed in every round.** Their optimiser
+pushes the crafted offset to the edge of the honest spread, so the offset is
+already about as large as a full noise draw. Adding a second, independent draw
+on top gives a norm of about `1.45 s√d` (measured in a synthetic check), far
+above the upper energy bound.
+
+ALIE† and IPM† have small offsets and pass. For them NCF reduces exactly to
+its inner rule, so a mimicking ALIE costs NCF + CClip as much as it costs
+plain CClip (55.1 %). This is the expected and documented limitation.
+
+The table also shows something we did not anticipate. **Mimicry makes the
+attackers easier to spot by distance.** A mimicking update carries its
+adversarial offset *on top of* a full noise draw, so it lies slightly farther
+from the honest updates than they lie from each other. Multi-Krum exploits
+exactly this. Composing the two rules, **NCF + Multi-Krum**, covers both
+regimes: NCF removes the noise-deficient and colluding vectors, and Multi-Krum
+removes the noise-mimicking ones.
+
+An attacker who knows both defences could spend less of the noise budget on
+its offset in order to stay inside Multi-Krum's selection. Characterising that
+trade-off is left to future work.
+
+### 5.4  Ablations
+
+**Privacy level.** We swept ε ∈ {1, 2, 8} with ALIE, Min-Max, IPM and no
+attack.
+
+- **Baselines.** More privacy makes the baselines *more* vulnerable. ALIE
+  against CClip gives 38 % at ε = 1, 54 % at ε = 2 and 73 % at ε = 8.
+- **NCF + CClip.** Under every attack it stays within 1.6 points of the
+  clean accuracy: 72.6 vs 74.2 % at ε = 1, 76.5 vs 77.0 % at ε = 2 and
+  78.4 vs 78.6 % at ε = 8. The small gap is the price of averaging 16
+  instead of 20 noisy updates once the attackers are removed.
+
+The tension and the fingerprint are two faces of the same quantity, the
+noise scale `s`.
+
+![epsilon](../results/figures/epsilon.png)
+
+**Heterogeneity** (Dir α ∈ {0.1, 0.5, 100}, ε = 2):
+
+- *α = 0.1:* NCF + CClip gets 52.5 % under both ALIE and Min-Max, against
+  20–29 % for the baselines.
+- *α = 100 (near-IID):* NCF gets 78.5 %, against 52–73 % for the baselines.
+
+The extremely non-IID regime is hard for every method; a clean reference at
+α = 0.1 was not part of the trimmed ablation.
+
+**Byzantine fraction** (f ∈ {2, 4, 8} of 20, ε = 2):
+
+- *f = 2:* two Min-Max attackers already pull FedAvg and CClip down to 38 %.
+- *f = 8 (40 % Byzantine):* NCF + CClip keeps 74.1 %, while FedAvg falls to
+  22 %, CClip to 19–20 % and trimmed mean to 11 %.
+
+![byzfrac](../results/figures/byzfrac.png)
+
+---
+
+## 6  Limitations and threats to validity
+
+* **Adaptive mimicry.** NCF only raises the bar; an attacker who reproduces
+  the noise process falls back to the inner rule. Section 5.3 suggests that
+  distance-based selection partially closes this gap, but we have not proven
+  that.
+* **The energy budget can carry a deterministic offset.** A surviving
+  Min-Max-style vector of norm ≈ `s√d` aimed in one direction cannot be told
+  apart from a single Gaussian draw by any rotation-invariant test.
+  Persistent attackers must push in a consistent direction across rounds,
+  whereas honest noise is independent across rounds, so *temporal*
+  consistency tests are the natural next step.
+* **Scope.** We use a single dataset, a small MLP, 20 silos with full
+  participation, and sample-level DP. User-level DP (DP-FedAvg), client
+  subsampling, and larger models (CNNs, transformers, where d is far larger
+  and the chi-square concentration even sharper) remain to be tested.
+* **Implementation fidelity.** The training loop is plain NumPy (float64). The
+  privacy accountant is checked against numerical integration and the exact
+  Gaussian mechanism, but it has not been audited against an external library
+  in this environment.
+
+## 7  Related work
+
+**Federated learning and DP.**
+- FedAvg (McMahan et al., 2017).
+- DP-SGD (Abadi et al., 2016).
+- RDP accounting (Mironov, 2017; Mironov et al., 2019).
+- Improved conversion (Balle et al., 2020).
+
+**Byzantine-robust aggregation.**
+- Krum (Blanchard et al., 2017).
+- Coordinate-wise median and trimmed mean (Yin et al., 2018).
+- Bulyan (El Mhamdi et al., 2018).
+- RFA (Pillutla et al., 2022).
+- Centered clipping (Karimireddy et al., 2021).
+- Bucketing (Karimireddy et al., 2022).
+- FLTrust (Cao et al., 2021).
+
+**Attacks.**
+- ALIE (Baruch et al., 2019).
+- IPM (Xie et al., 2020).
+- Min-Max and Min-Sum (Shejwalkar & Houmansadr, 2021).
+
+**Robustness under privacy.** Guerraoui et al. (2021) show that DP and
+Byzantine resilience do not simply compose. Allouah et al. (2023) formalise
+the privacy–robustness–utility trilemma.
+
+**Similarity-based sybil detection.** FoolsGold (Fung et al., 2020) flags
+clients whose updates are suspiciously similar; our collusion test is related
+in spirit. Here, however, the honest spread is a *known* quantity, which
+gives calibrated thresholds and the matching guarantee.
+
+We are not aware of prior work that uses the public scale of client-side DP
+noise as a detection statistic. The idea is simple, though, and may exist
+elsewhere in another form, so we make no priority claim beyond this
+implementation and analysis.
+
+## 8  Reproducibility
+
+```bash
+python -m pip install -e ".[dev]"
+pytest -q                                  # ~90 tests, offline
+bash experiments/run_all.sh 8              # all sweeps → results/raw/*.jsonl (resumable)
+python experiments/analyze.py              # tables, figures, summary.json
+```
+
+Every configuration is keyed by a hash of its full config. Runs are
+deterministic given the seed: an independent re-run of a configuration
+reproduces its learning curve bit for bit.
